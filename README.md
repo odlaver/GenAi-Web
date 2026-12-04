@@ -1,82 +1,95 @@
-# ORI — Originals, Up Close
+# ORI
 
-Interactive 3D sneaker & streetwear showcase. Academic prototype for UTS Generative AI: every price, product ID, verification and order is simulated.
+Situs katalog sneaker dan streetwear. Tiap produk bisa dilihat dalam 3D, dicek keasliannya lewat ID produk, lalu dimasukkan ke keranjang. Ini prototipe tugas kuliah, jadi harga, ID produk, verifikasi, dan pesanan semuanya simulasi.
 
-## Run
+Versi live: <https://ori.kalri.fun>, jalan di VPS dengan Docker dan nginx.
+
+Dibuat oleh Raid Fadhil Khairi (2417052004) dan R. Revaldo Vabiansyah (2417052021).
+
+## Jalankan dengan Docker
+
+Yang perlu ada: Docker dan Docker Compose.
+
+```bash
+cp .env.example .env            # lalu isi POSTGRES_PASSWORD dan ORI_API_PASSWORD
+docker compose up -d --build    # build image, lalu nyalakan app dan db
+docker compose ps               # tunggu sampai keduanya (healthy)
+```
+
+Setelah itu buka <http://127.0.0.1:4173>.
+
+Password boleh apa saja, asal huruf dan angka saja, misalnya hasil `openssl rand -hex 24`. Kalau salah satu masih kosong, compose tidak mau jalan.
+
+### Isinya
+
+- `app`: dibangun dari `Dockerfile`. Kode di-build dengan Vite, lalu disajikan `vite preview` di port 4173, termasuk route `/api/*`.
+- `db`: PostgreSQL 16. Saat pertama kali nyala, tabel, data produk, dan data demo dibuat otomatis dari `db/*.sql`. Datanya disimpan di volume `pgdata`.
+
+Port 4173 hanya dibuka ke `127.0.0.1`. Database tidak punya port ke luar, jadi cuma bisa diakses app lewat jaringan internal compose.
+
+### Perintah lain
+
+| Keperluan | Perintah |
+|---|---|
+| Lihat log | `docker compose logs -f app` |
+| Masuk ke database | `docker compose exec db psql -U ori -d ori` |
+| Update setelah ganti kode | `git pull && docker compose up -d --build` |
+| Matikan | `docker compose down` |
+| Matikan dan hapus data | `docker compose down -v` |
+
+### Akun admin
+
+```bash
+docker compose exec \
+  -e DATABASE_URL="postgresql://ori:<POSTGRES_PASSWORD>@db:5432/ori?sslmode=disable" \
+  app node scripts/db.mjs admin
+```
+
+Email dan password admin diambil dari `ADMIN_EMAIL` dan `ADMIN_PASSWORD` di `.env`.
+
+## Jalankan tanpa Docker
 
 ```bash
 npm ci
 npm run dev        # http://localhost:5173
-npm run build      # production bundle in dist/
-npm run preview    # serve dist/ locally
 ```
 
-## Jalankan dengan Docker
+Tanpa `DATABASE_URL`, situs tetap jalan dalam mode lokal tanpa database. Kalau mau pakai database sendiri, salin `.env.example` ke `.env.local`, isi `DATABASE_URL`, lalu jalankan `npm run db:setup`. Detailnya ada di [`docs/BACKEND.md`](docs/BACKEND.md).
 
-Dua container: `app` (bundle Vite + route `/api/*`, disajikan `vite preview`) dan `db` (Postgres 16). Start pertama mengisi schema, seed produk, dan data demo otomatis dari `db/*.sql`.
+## Kode untuk coba verifikasi
 
-```bash
-cp .env.example .env          # isi POSTGRES_PASSWORD & ORI_API_PASSWORD, mis. openssl rand -hex 24
-docker compose up -d --build  # build image + nyalakan stack
-docker compose ps             # kedua container harus (healthy)
-```
-
-Aplikasi berjalan di <http://127.0.0.1:4173>.
-
-| Perlu | Perintah |
-|---|---|
-| Lihat log | `docker compose logs -f app` |
-| Buat akun admin | `docker compose exec -e DATABASE_URL="postgresql://ori:<POSTGRES_PASSWORD>@db:5432/ori?sslmode=disable" app node scripts/db.mjs admin` |
-| Masuk psql | `docker compose exec db psql -U ori -d ori` |
-| Deploy ulang setelah ganti kode | `git pull && docker compose up -d --build` |
-| Stop | `docker compose down` (tambah `-v` kalau mau hapus data juga) |
-
-Port 4173 sengaja hanya dibuka ke `127.0.0.1`; di VPS nginx yang memegang domain + sertifikat TLS lalu mem-proxy ke port itu. Postgres tidak dipublikasikan ke host sama sekali, hanya bisa dihubungi lewat jaringan internal compose.
-
-## Backend
-
-Orders, live stock, verification history and newsletter sign-ups are stored in Postgres (Neon) through Vercel Functions in `api/`. Without `DATABASE_URL` the site runs in local mode. Setup and security notes: [`docs/BACKEND.md`](docs/BACKEND.md).
-
-```bash
-cp .env.example .env.local   # add your DATABASE_URL
-npm run db:setup             # create tables, seed products
-```
-
-## Demo codes
-
-| Valid | Invalid |
+| Asli | Palsu |
 |---|---|
 | `ORI-NK-AF1-001`, `ORI-AD-SMB-001`, `ORI-NB-550-001` | `ORI-XXXX-999` |
 
-## How the 3D works
+## Model 3D
 
-- `src/three/shoe.js` builds a procedural sneaker from a model description: last shape, collar line, throat, panels, stitching, laces with a bow, sole layers and decals. Geometry is cached per model, so a colorway only swaps materials.
-- `src/three/models.js` holds the nine silhouettes (`af1`, `aj1`, `samba`, `yeezy`, `nb550`, `nb990`, `chuck`, `vans`, `mexico`).
-- `src/three/textures.js` generates the leather, suede, canvas, knit and mesh maps plus the zebra knit pattern.
-- Each product's `model3D` in `src/data/products.json` decides how it is shown:
-  - `{ "model": "af1", "colors": { ... } }` → procedural shoe; colour roles are `base`, `toe`, `mudguard`, `heel`, `eyestay`, `collar`, `stripe`, `tab`, `tongue`, `tag`, `lace`, `mid`, `out`, `thread`, `lining`, `accent`
-  - a string `"/models/x.glb"` → any GLB, auto-scaled to the same footprint
-  - `null` → photos only
-- Hotspots use `"at": "toe" | "laces" | "tongue" | "collar" | "heel" | "stripe" | "stitching" | "sole"` for procedural shoes, or `"position": [x, y, z]` for GLBs.
-- The viewer and the photo renderer share one studio: key/fill/rim lights, room environment, ambient occlusion (N8AO) and ACES tone mapping.
+Semua sepatu, hoodie, dan kaos dibuat dari kode, bukan dari file 3D.
 
-## Product photos
+- `src/three/shoe.js` menyusun sepatu: bentuk dasar, panel, jahitan, tali, sol, dan logo.
+- `src/three/models.js` berisi bentuk sembilan model sepatu.
+- `src/three/apparel.js` untuk hoodie dan kaos.
+- `src/three/textures.js` membuat tekstur kulit, suede, kanvas, rajut, dan mesh.
 
-Photos in `public/img/products/` and `public/og.webp` are rendered from the same models. After changing a model or colorway, run `npm run dev`, open `/render.html` and click **Download all**. Add `?debug` to colour every part differently, `?only=ORI-NK-AF1-001` for one product, `?views=1,2,back,above` for other angles. The page is dev-only and not part of the build.
+Tampilan tiap produk diatur lewat `model3D` di `src/data/products.json`: nama model beserta warnanya, path file `.glb`, atau `null` kalau cukup foto.
 
-## Structure
+## Foto produk
+
+Foto di `public/img/products/` dan `public/og.webp` dirender dari model 3D yang sama. Setelah mengubah model atau warna, jalankan `npm run dev`, buka `/render.html`, lalu klik **Download all**. Tambahkan `?only=ORI-NK-AF1-001` untuk satu produk saja.
+
+## Struktur folder
 
 ```text
 src/
-├── three/          procedural shoe + studio lighting (vanilla three.js)
-├── components/     BrandShelf, ProductViewer, SceneKit, cards, navbar, dialogs
-├── pages/          Home, Catalog, Product, Verify, Wishlist, Cart, Checkout, OrderSuccess
+├── three/          model 3D dan pencahayaan studio
+├── components/     rak sepatu, viewer 3D, kartu produk, navbar
+├── pages/          beranda, katalog, produk, verifikasi, keranjang, checkout, akun
 ├── data/           products.json
-├── api.js          client for /api with local fallback
-└── store.js        cart, wishlist, order state, live inventory
-api/                Vercel Functions: health, inventory, orders, verify, newsletter
-db/                 schema.sql, seed.sql
-scripts/db.mjs      npm run db:setup / db:seed-sql
+├── api.js          pemanggil /api, dengan cadangan mode lokal
+└── store.js        keranjang, wishlist, pesanan, stok
+api/                endpoint backend: produk, stok, pesanan, verifikasi, akun, admin
+db/                 schema, data produk, data demo, akun ori_api
+scripts/db.mjs      setup database, data demo, akun admin
 ```
 
-`vercel.json` rewrites every route to `index.html` so `/verify/:code` links from QR codes work after a refresh.
+`vercel.json` mengarahkan semua route ke `index.html`, jadi link `/verify/:kode` dari QR tetap jalan setelah halaman di-refresh.

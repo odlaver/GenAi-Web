@@ -1,16 +1,14 @@
-# Stack ORI: app (bundle Vite + /api) dan db (Postgres 16).
-# Start pertama (volume masih kosong) membuat schema, seed produk, data demo, lalu mengaktifkan
-# login ori_api. Setup: cp .env.example .env, isi kedua password, docker compose up -d --build
+# Stack ORI: app (Vite + /api) dan db (Postgres 16)
 services:
   app:
     build: .
     restart: unless-stopped
-    env_file: .env # SITE_URL, SMTP_*, ADMIN_* ikut terbaca dari sini
+    env_file: .env # SITE_URL, SMTP_*, ADMIN_*
     environment:
-      # Di jaringan compose, database beralamat "db". sslmode=disable karena koneksi tidak keluar host.
+      # Database diakses lewat nama service db
       DATABASE_URL: postgresql://ori_api:${ORI_API_PASSWORD:?set ORI_API_PASSWORD in .env}@db:5432/ori?sslmode=disable
     ports:
-      - "127.0.0.1:4173:4173" # nginx di host yang memegang domain + TLS
+      - "127.0.0.1:4173:4173" # publik lewat nginx
     depends_on:
       db:
         condition: service_healthy
@@ -23,8 +21,7 @@ services:
       POSTGRES_USER: ori
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
       ORI_API_PASSWORD: ${ORI_API_PASSWORD:?set ORI_API_PASSWORD in .env}
-    # ponytail: tanpa ports — app menghubunginya lewat jaringan compose.
-    # Butuh psql? `docker compose exec db psql -U ori -d ori`.
+    # Tanpa port ke luar, cukup jaringan compose
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
